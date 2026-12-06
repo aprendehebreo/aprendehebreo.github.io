@@ -84,6 +84,24 @@ ul.lista .num { color: var(--muted); font-size: .8rem; min-width: 3ch; text-alig
 .leccion-card .n { font-size: 1.4rem; font-weight: 700; color: var(--accent); min-width: 2ch; }
 .hecho::after { content: " ✓"; color: var(--ok); font-weight: 700; }
 
+/* ── juegos ─────────────────────────────────────────────────────────── */
+.juego-card { display: flex; gap: 12px; align-items: flex-start; }
+.juego-card:hover { border-color: var(--accent); }
+.icono-juego { font-size: 2.2rem; line-height: 1; min-width: 1.4ch; text-align: center; }
+.juego-meta { display: flex; justify-content: space-between; gap: 10px; color: var(--muted);
+              font-size: .88rem; font-variant-numeric: tabular-nums; }
+.juego-pregunta { text-align: center; }
+.letra-pregunta { font-size: 5.5rem; line-height: 1.2; }
+.juego-pregunta .opcion { text-align: center; font-size: 1.05rem; }
+#jl-opciones { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+               margin: 12px 0; }
+#jl-opciones .opcion { margin: 0; }
+#jl-opciones .opcion[disabled] { opacity: 1; }
+#jl-opciones .opcion[disabled]:not(.correcta):not(.incorrecta) { opacity: .55; }
+.letra[data-he] { cursor: pointer; position: relative; }
+.marcador-final { font-size: 2.6rem; font-weight: 700; color: var(--accent); }
+.marcador-final span { font-size: 1.1rem; font-weight: 400; }
+
 footer { border-top: 1px solid var(--line); color: var(--muted); font-size: .82rem;
          padding: 14px; max-width: 1020px; margin: 0 auto; }
 @media print { header, footer, button { display: none; } }

@@ -54,7 +54,7 @@ async function arrancar() {
   const ext = $$("script[src], link[href]").map((e) => e.getAttribute("src") || e.getAttribute("href"))
     .filter((u) => u && /^https?:/i.test(u));
   chk(ext.length === 0, "sin recursos externos", ext.join(","));
-  chk($$("header nav a").length === 7, "menú con 7 secciones", $$("header nav a").length);
+  chk($$("header nav a").length === 8, "menú con 8 secciones", $$("header nav a").length);
 
   // 1) portada con las 12 lecciones
   chk(/Curso de hebreo bíblico/.test($("#vista").textContent), "portada cargada");
@@ -157,6 +157,65 @@ async function arrancar() {
   w.location.hash = "#/progreso";
   await wait(300);
   chk(/Progreso/.test($("#vista").textContent) && /respuestas/.test($("#vista").textContent), "vista de progreso con estadísticas");
+
+  // 9b) juegos: apartado, selección de letras y una partida completa
+  w.location.hash = "#/juegos";
+  await wait(400);
+  chk(/Juegos/.test($("#vista").textContent) && $$("#vista .juego-card").length === 1,
+      "apartado Juegos con su catálogo", $$("#vista .juego-card").length);
+  w.location.hash = "#/juegos/letras";
+  await wait(400);
+  const cajas = $$("#jl-letras .letra");
+  chk(cajas.length === 27, "selección con las 27 formas", cajas.length);
+  chk(/Empezar \(27 letras\)/.test($("#jl-empezar").textContent), "todas marcadas por defecto",
+      $("#jl-empezar").textContent);
+  $("#jl-ninguna").click();
+  await wait(50);
+  $("#jl-empezar").click();
+  await wait(50);
+  chk(/al menos 4/.test($("#jl-aviso").textContent), "exige un mínimo de 4 letras",
+      $("#jl-aviso").textContent);
+  $$("#jl-letras .letra").slice(0, 4).forEach((c) => c.click());
+  await wait(50);
+  chk(/Empezar \(4 letras\)/.test($("#jl-empezar").textContent), "cuenta las letras elegidas",
+      $("#jl-empezar").textContent);
+  $("#jl-empezar").click();
+  await wait(50);
+  chk(/Pregunta 1 de 8/.test($("#vista").textContent), "dos rondas de las 4 letras (8 preguntas)",
+      $("#vista").textContent.match(/Pregunta \d+ de \d+/));
+  const ops = $$("#jl-opciones .opcion");
+  chk(ops.length === 4, "cuatro nombres por pregunta", ops.length);
+  const heCorrecta = w.Hebreo.J.correcta;
+  const idxBien = w.Hebreo.J.opciones.findIndex((o) => o.he === heCorrecta);
+  ops[idxBien].click();
+  await wait(50);
+  chk(/Correcto/.test($("#jl-retro").textContent), "acierto marcado", $("#jl-retro").textContent.slice(0, 30));
+  chk($$("#jl-opciones .opcion.correcta").length === 1, "se resalta el nombre correcto");
+  $("#jl-siguiente").click();
+  await wait(50);
+  const idxMal = w.Hebreo.J.opciones.findIndex((o) => o.he !== w.Hebreo.J.correcta);
+  $$("#jl-opciones .opcion")[idxMal].click();
+  await wait(50);
+  chk(/Era:/.test($("#jl-retro").textContent), "fallo muestra la respuesta", $("#jl-retro").textContent.slice(0, 30));
+  // termina la partida acertando todo lo que queda (sin depender de tiempos)
+  let guardas = 0;
+  while (!$("#jl-otra") && guardas++ < 30) {
+    const jj = w.Hebreo.J;
+    if (jj.bloqueado) {
+      const sig = $("#jl-siguiente");
+      if (sig) sig.click();
+    } else {
+      const i = jj.opciones.findIndex((o) => o.he === jj.correcta);
+      const op = $$("#jl-opciones .opcion")[i];
+      if (op) op.click();
+    }
+    await wait(30);
+  }
+  chk(/de 8/.test($("#vista").textContent) && /récord 7 de 8/.test($("#vista").textContent),
+      "resultado con récord guardado", $("#vista").textContent.replace(/\s+/g, " ").slice(0, 120));
+  const guardado = JSON.parse(w.localStorage.getItem("aprendehebreo.v1"));
+  chk(guardado.juegos && guardado.juegos.letras && guardado.juegos.letras.mejor === 7,
+      "el récord queda en localStorage", JSON.stringify(guardado.juegos));
 
   // 10) la API declara 12 lecciones y 253 clips
   const idx = leer("v1/index.json");

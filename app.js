@@ -21,7 +21,7 @@ async function getJSON(url) {
 const S = {
   idx: null, alefbet: null, niqqud: null, voc: {}, read: [], lex: {},
   lecciones: {},            // id -> datos de la lección (perezoso)
-  progreso: { lecciones: {}, srs: {}, racha: { dias: [], ultimo: "" }, hechos: 0, aciertos: 0 },
+  progreso: { lecciones: {}, srs: {}, racha: { dias: [], ultimo: "" }, hechos: 0, aciertos: 0, juegos: {} },
   audioEl: null, cola: [], enCurso: null,
 };
 
@@ -192,6 +192,7 @@ async function vistaCurso() {
       <a class="tarjeta" href="#/niqqud"><strong>Niqqud</strong><div class="muted">${idx.conteos.signos_niqqud} vocales y signos del códice</div></a>
       <a class="tarjeta" href="#/vocab"><strong>Vocabulario</strong><div class="muted">100 palabras = ${idx.cobertura_vocabulario.top100.cobertura}% del Tanaj</div></a>
       <a class="tarjeta" href="#/leer"><strong>Leer</strong><div class="muted">Pasajes interlineales con análisis por palabra</div></a>
+      <a class="tarjeta" href="#/juegos"><strong>Juegos</strong><div class="muted">Practica las letras y el vocabulario jugando</div></a>
     </div>`;
   $("#vista").innerHTML = html;
 }
@@ -475,7 +476,7 @@ function vistaProgreso() {
   };
   $("#reset").onclick = () => {
     if (confirm("¿Borrar todo el progreso de este navegador?")) {
-      S.progreso = { lecciones: {}, srs: {}, racha: { dias: [], ultimo: "" }, hechos: 0, aciertos: 0 };
+      S.progreso = { lecciones: {}, srs: {}, racha: { dias: [], ultimo: "" }, hechos: 0, aciertos: 0, juegos: {} };
       guardarProgreso(); vistaProgreso();
     }
   };
@@ -487,6 +488,177 @@ function pintarProgresoMini() {
   if (mini) mini.textContent = `${hechas}/12 lecciones`;
   const pend = $("#pendientes");
   if (pend) pend.textContent = String(SRS.vencidas().length);
+}
+
+
+/* ── juegos ────────────────────────────────────────────────────────── */
+/* Catálogo abierto: cada juego declara su id, su tarjeta y su vista. */
+const JUEGOS = [
+  { id: "letras", titulo: "Letras hebreas", icono: "א",
+    desc: "Reconoce las 22 letras y sus 5 formas finales por su nombre: dos rondas, cuatro opciones.",
+    vista: () => { J.cola = []; return elegirLetras(); } },
+];
+
+const mezclar = (xs) => {
+  const a = xs.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+};
+const marcaJuego = (id) => (S.progreso.juegos && S.progreso.juegos[id]) || null;
+
+function registrarJuego(id, aciertos, total) {
+  const juegos = (S.progreso.juegos = S.progreso.juegos || {});
+  const m = Object.assign({ mejor: 0, total: 0, jugadas: 0 }, juegos[id] || {});
+  m.jugadas = (m.jugadas || 0) + 1;
+  if (aciertos > m.mejor) { m.mejor = aciertos; m.total = total; }
+  juegos[id] = m;
+  guardarProgreso();
+  return m;
+}
+
+async function vistaJuegos(id) {
+  const juego = id ? JUEGOS.find((j) => j.id === id) : null;
+  if (juego) return juego.vista();
+  $("#vista").innerHTML = `
+    <h1>Juegos</h1>
+    <p class="muted">Practica lo aprendido en el curso. Se juega sin conexión y el récord queda guardado
+       en este navegador.</p>
+    <div class="grid">
+      ${JUEGOS.map((j) => {
+        const m = marcaJuego(j.id);
+        return `<a class="tarjeta juego-card" href="#/juegos/${j.id}" style="text-decoration:none">
+          <div class="icono-juego he">${esc(j.icono)}</div>
+          <div><strong>${esc(j.titulo)}</strong>
+            <div class="muted">${esc(j.desc)}</div>
+            ${m ? `<div class="muted">Récord: ${m.mejor} de ${m.total} · ${m.jugadas} partida(s)</div>` : ""}
+          </div></a>`;
+      }).join("")}
+    </div>`;
+}
+
+/* Juego 1 — letras hebreas: se muestra una letra y se elige su nombre entre cuatro. */
+const J = { sel: null, cola: [], i: 0, aciertos: 0, total: 0, opciones: [], correcta: null, bloqueado: false };
+
+function elegirLetras(mensaje) {
+  const guardadas = (marcaJuego("letras") || {}).sel;
+  if (!J.sel) J.sel = new Set(guardadas && guardadas.length ? guardadas : S.alefbet.items.map((l) => l.he));
+  $("#vista").innerHTML = `
+    <h1>Juegos · Letras hebreas</h1>
+    <p class="muted">Elige las letras que quieres practicar (mínimo 4). Se juegan dos rondas con todas
+       las letras elegidas y cuatro nombres por pregunta.</p>
+    <div class="grid letras" id="jl-letras">
+      ${S.alefbet.items.map((l) => `
+        <label class="tarjeta letra ${J.sel.has(l.he) ? "activa" : ""}" data-he="${esc(l.he)}">
+          <input type="checkbox" class="chk-letra" value="${esc(l.he)}" ${J.sel.has(l.he) ? "checked" : ""}
+                 style="position:absolute;opacity:0;pointer-events:none">
+          <div class="he">${esc(l.he)}</div>
+          <small>${esc(l.nombre_es)}</small>
+        </label>`).join("")}
+    </div>
+    <p><button id="jl-todas">Todas</button> <button id="jl-ninguna">Ninguna</button>
+       <button class="primario" id="jl-empezar">Empezar (${J.sel.size} letras)</button></p>
+    <p class="muted" id="jl-aviso">${esc(mensaje || "")}</p>`;
+
+  $$("#jl-letras .letra").forEach((caja) => {
+    caja.onclick = (e) => {
+      e.preventDefault();
+      const he = caja.dataset.he;
+      if (J.sel.has(he)) J.sel.delete(he); else J.sel.add(he);
+      $(".chk-letra", caja).checked = J.sel.has(he);
+      caja.classList.toggle("activa", J.sel.has(he));
+      $("#jl-empezar").textContent = `Empezar (${J.sel.size} letras)`;
+    };
+  });
+  $("#jl-todas").onclick = () => { J.sel = new Set(S.alefbet.items.map((l) => l.he)); elegirLetras(); };
+  $("#jl-ninguna").onclick = () => { J.sel = new Set(); elegirLetras(); };
+  $("#jl-empezar").onclick = () => {
+    if (J.sel.size < 4) return elegirLetras("Elige al menos 4 letras para jugar.");
+    const juegos = (S.progreso.juegos = S.progreso.juegos || {});
+    juegos.letras = Object.assign({ mejor: 0, total: 0, jugadas: 0 }, juegos.letras, { sel: [...J.sel] });
+    guardarProgreso();
+    J.cola = mezclar([...J.sel, ...J.sel]).map((he) => S.alefbet.items.find((l) => l.he === he)).filter(Boolean);
+    J.i = 0; J.aciertos = 0; J.total = J.cola.length;
+    jugarLetras();
+  };
+}
+
+function jugarLetras() {
+  if (J.i >= J.cola.length) return finLetras();
+  const letra = J.cola[J.i];
+  J.correcta = letra.he;
+  J.opciones = mezclar([letra, ...mezclar(S.alefbet.items.filter((l) => l.id !== letra.id)).slice(0, 3)]);
+  J.bloqueado = false;
+  $("#vista").innerHTML = `
+    <h1>Juegos · Letras hebreas</h1>
+    <div class="juego-meta"><span>Pregunta ${J.i + 1} de ${J.total}</span>
+      <span id="jl-marcador">Aciertos ${J.aciertos}</span></div>
+    <div class="barra"><i style="width:${(100 * J.i / J.total).toFixed(1)}%"></i></div>
+    <div class="tarjeta juego-pregunta">
+      <div class="he letra-pregunta">${esc(letra.he)}</div>
+      <p class="muted">¿Cómo se llama esta letra? ${botonAudio(letra.audio)}</p>
+      <div id="jl-opciones">
+        ${J.opciones.map((o, i) => `<button class="opcion" data-letra-op="${i}">
+           <span class="muted">${i + 1}.</span> ${esc(o.nombre_es)}</button>`).join("")}
+      </div>
+      <div class="retro" id="jl-retro" hidden></div>
+      <p><button id="jl-saltar">Saltar</button></p>
+    </div>`;
+  $$("#jl-opciones .opcion").forEach((b) => b.onclick = () => responderLetra(+b.dataset.letraOp));
+  $("#jl-saltar").onclick = () => { J.i++; jugarLetras(); };
+}
+
+function responderLetra(i) {
+  if (J.bloqueado) return;
+  J.bloqueado = true;
+  const letra = J.cola[J.i];
+  const elegida = J.opciones[i];
+  const bien = elegida.he === J.correcta;
+  if (bien) J.aciertos++;
+  $$("#jl-opciones .opcion").forEach((b, k) => {
+    b.disabled = true;
+    if (J.opciones[k].he === J.correcta) b.classList.add("correcta");
+    else if (k === i) b.classList.add("incorrecta");
+  });
+  const retro = $("#jl-retro");
+  retro.hidden = false;
+  retro.className = "retro " + (bien ? "ok" : "mal");
+  retro.innerHTML = (bien ? "<strong>Correcto.</strong> " : "<strong>Era:</strong> ") +
+    `<span class="he">${esc(letra.he)}</span> ${esc(letra.nombre_es)}` +
+    (letra.final ? ` <span class="muted">(forma final)</span>` : "") +
+    ` · gematria ${letra.gematria}`;
+  $("#jl-marcador").textContent = "Aciertos " + J.aciertos;
+  const btn = document.createElement("button");
+  btn.className = "primario";
+  btn.id = "jl-siguiente";
+  btn.textContent = J.i + 1 >= J.total ? "Ver resultado →" : "Siguiente →";
+  btn.onclick = () => { J.i++; jugarLetras(); };
+  retro.appendChild(document.createElement("div")).appendChild(btn);
+  S.progreso.hechos = (S.progreso.hechos || 0) + 1;
+  if (bien) S.progreso.aciertos = (S.progreso.aciertos || 0) + 1;
+  guardarProgreso();
+}
+
+function finLetras() {
+  const m = registrarJuego("letras", J.aciertos, J.total);
+  const pct = J.total ? Math.round(100 * J.aciertos / J.total) : 0;
+  $("#vista").innerHTML = `
+    <h1>Juegos · Letras hebreas</h1>
+    <div class="tarjeta" style="text-align:center">
+      <p class="muted">Resultado</p>
+      <div class="marcador-final">${J.aciertos} <span class="muted">de ${J.total}</span></div>
+      <p>${pct}% de aciertos · récord ${m.mejor} de ${m.total} · ${m.jugadas} partida(s)</p>
+      <p><button class="primario" id="jl-otra">Jugar otra vez</button>
+         <a class="btn" href="#/juegos/letras">Cambiar letras</a>
+         <a class="btn" href="#/juegos">Juegos</a></p>
+    </div>`;
+  $("#jl-otra").onclick = () => {
+    J.cola = mezclar([...J.sel, ...J.sel]).map((he) => S.alefbet.items.find((l) => l.he === he)).filter(Boolean);
+    J.i = 0; J.aciertos = 0; J.total = J.cola.length;
+    jugarLetras();
+  };
 }
 
 /* ── router ────────────────────────────────────────────────────────── */
@@ -505,6 +677,7 @@ async function pintar() {
     else if (ruta === "niqqud") await vistaNiqqud();
     else if (ruta === "vocab") await vistaVocab(a);
     else if (ruta === "repaso") await vistaRepaso();
+    else if (ruta === "juegos") await vistaJuegos(a);
     else if (ruta === "leer") await vistaLeer(a ? `${a}/${b || 1}` : null);
     else if (ruta === "progreso") vistaProgreso();
     else await vistaCurso();
@@ -536,8 +709,12 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+  if (/^[1-4]$/.test(e.key) && J.cola.length && J.i < J.cola.length && !J.bloqueado) {
+    const op = $$("#jl-opciones .opcion")[+e.key - 1];
+    if (op) { responderLetra(+op.dataset.letraOp); return; }
+  }
   const carta = $(".tarjeta:has(.opcion:not([disabled]))");
-  if (!carta || !/^[1-4]$/.test(e.key)) return;
+  if (!carta || !carta.dataset.leccion || !/^[1-4]$/.test(e.key)) return;
   const boton = $$(".opcion", carta)[+e.key - 1];
   if (boton && !boton.disabled) responderOpcion(+carta.dataset.leccion, carta.dataset.ejercicio, +e.key - 1, boton);
 });
@@ -559,5 +736,5 @@ async function arrancar() {
   await pintar();
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 }
-window.Hebreo = { S, SRS, tarjetas, pintar, normHe };   // usado por las pruebas
+window.Hebreo = { S, SRS, tarjetas, pintar, normHe, J, JUEGOS };   // usado por las pruebas
 arrancar();

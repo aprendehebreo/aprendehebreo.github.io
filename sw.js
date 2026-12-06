@@ -1,5 +1,5 @@
 /* Service worker del curso: el material ya visto queda guardado para estudiar sin conexión. */
-const CACHE = "aprendehebreo-v1";
+const CACHE = "aprendehebreo-v2";
 const CORE = ["./", "index.html", "styles.css", "app.js", "api.html", "manifest.webmanifest",
               "icon.svg", "v1/index.json", "v1/alefbet.json", "v1/niqqud.json",
               "v1/lessons/index.json", "v1/vocab/top100.json", "v1/reading/index.json"];
